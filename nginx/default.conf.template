@@ -83,6 +83,18 @@ server {
         deny all;
     }
 
+    # Deny direct requests to WordPress internals. These must stay above the
+    # general PHP location below: nginx uses the first regex location that
+    # matches. Anchored to the web root so a plugin's own wp-includes folder
+    # isn't blocked. wp-tinymce.php is the one file meant to be requested.
+    location ~* ^/wp-admin/includes/ {
+        deny all;
+    }
+
+    location ~* ^/wp-includes/(?!js/tinymce/wp-tinymce\.php$).*\.php$ {
+        deny all;
+    }
+
     # WordPress permalinks (single-site and multisite subfolder/subdomain)
     location / {
         try_files $uri $uri/ /index.php?$args;
@@ -174,16 +186,6 @@ server {
 
     # Deny access to wp-config.php
     location = /wp-config.php {
-        deny all;
-    }
-
-    # Deny access to wp-includes
-    location ~* wp-admin/includes {
-        deny all;
-    }
-
-    # Allow wp-admin and wp-includes for logged in users
-    location ~* wp-includes/.*\.php$ {
         deny all;
     }
 

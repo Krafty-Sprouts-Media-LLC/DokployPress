@@ -10,6 +10,23 @@ Upstream project: [itsmereal/dokploy-wp](https://github.com/itsmereal/dokploy-wp
 
 ---
 
+## [3.3.1] - 23/12/2026
+
+### Fixed
+- `docker-compose.yml`, `blueprints/dokploypress/docker-compose.yml` — **A pre-upgrade database snapshot cut short (for example, by a full disk) no longer counts as finished.** `db-preupgrade-snapshot` wrote straight to the final file name, so its automatic retry found the damaged file, reported "already exists", and let MariaDB 11.8 upgrade the database with no usable restore point. Snapshots are now written under a temporary name, checked with `gzip -t`, and only then renamed; damaged ones from earlier releases are replaced. If the snapshot fails, the new `db` does not start. Only affects stacks still on a pre-11 database. Fixes #13.
+
+### Security
+- `nginx/default.conf.template` — **PHP files in `wp-includes` and `wp-admin/includes` can no longer be requested directly.** The deny rules existed but came after the general PHP rule, and Nginx uses the first match, so they never applied to PHP files. They now come first and are anchored to the web root, so a plugin's own `wp-includes` folder isn't affected. `wp-includes/js/tinymce/wp-tinymce.php` stays reachable. Fixes #14.
+
+### Added
+- `tests/db-snapshot-retry-regression-test.sh` — Checks both compose files for the snapshot problem above, without Docker. The smoke test now also checks the Nginx deny rules, and CI runs the snapshot and database upgrade tests.
+
+### Operator note
+- **GitHub-linked sites**: Redeploy.
+- **Sites created from the one-click template** keep their own compose file: change the three `dokploypress-` image tags to `:3.3.1` for the Nginx fix. Sites still on a pre-11 database should also copy in the new `db-preupgrade-snapshot` service before upgrading.
+
+---
+
 ## [3.3.0] - 19/11/2026
 
 ### Fixed

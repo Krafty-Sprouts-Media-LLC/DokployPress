@@ -147,15 +147,29 @@ services:
 
         SAFE_VERSION=$(echo "$${CURRENT_VERSION}" | tr -c 'a-zA-Z0-9._-' '_')
 
-        if ls "$${BACKUP_DIR}"/preupgrade-"$${SAFE_VERSION}"-*.tar.gz >/dev/null 2>&1; then
-          echo "[db-preupgrade-snapshot] Snapshot for $${CURRENT_VERSION} already exists — no-op."
-          exit 0
-        fi
+        # Only a complete archive counts: one cut short by a full disk must not
+        # let the one-way upgrade go ahead without a usable restore point.
+        for SNAPSHOT in "$${BACKUP_DIR}"/preupgrade-"$${SAFE_VERSION}"-*.tar.gz; do
+          [ -f "$${SNAPSHOT}" ] || continue
+          if gzip -t < "$${SNAPSHOT}" 2>/dev/null; then
+            echo "[db-preupgrade-snapshot] Snapshot for $${CURRENT_VERSION} already exists — no-op."
+            exit 0
+          fi
+          echo "[db-preupgrade-snapshot] Removing damaged snapshot $${SNAPSHOT}."
+          rm -f "$${SNAPSHOT}"
+        done
 
         echo "[db-preupgrade-snapshot] Pre-11.x datadir ($${CURRENT_VERSION}) detected — snapshotting before MariaDB 11.8 opens it..."
         mkdir -p "$${BACKUP_DIR}"
         SNAPSHOT_NAME="preupgrade-$${SAFE_VERSION}-$(date +%Y%m%d%H%M%S).tar.gz"
-        tar -czf "$${BACKUP_DIR}/$${SNAPSHOT_NAME}" -C "$${DATADIR}" .
+        # Written under a temporary name and renamed once it checks out.
+        PARTIAL="$${BACKUP_DIR}/preupgrade.partial"
+        if ! tar -czf "$${PARTIAL}" -C "$${DATADIR}" . || ! gzip -t < "$${PARTIAL}"; then
+          rm -f "$${PARTIAL}"
+          echo "[db-preupgrade-snapshot] ERROR: snapshot failed (is the disk full?). MariaDB will not be upgraded without it."
+          exit 1
+        fi
+        mv "$${PARTIAL}" "$${BACKUP_DIR}/$${SNAPSHOT_NAME}"
         echo "[db-preupgrade-snapshot] Snapshot written to $${BACKUP_DIR}/$${SNAPSHOT_NAME}"
     volumes:
       - db_data:/var/lib/mysql

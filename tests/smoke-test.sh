@@ -172,6 +172,17 @@ echo \$r->ping() ? \"PONG\n\" : \"FAIL\n\";
 "' | grep -q "PONG"
 pass "PHP Redis extension can reach redis container"
 
+info "Checking Nginx blocks direct requests to WordPress internals..."
+for path in /wp-includes/version.php /wp-admin/includes/file.php; do
+	CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}${path}")"
+	[ "${CODE}" = "403" ] || fail "${path} returned ${CODE}, expected 403"
+done
+for path in /wp-login.php /wp-includes/js/jquery/jquery.min.js; do
+	CODE="$(curl -s -o /dev/null -w '%{http_code}' "${BASE_URL}${path}")"
+	[ "${CODE}" = "200" ] || fail "${path} returned ${CODE}, expected 200"
+done
+pass "Nginx blocks PHP in wp-includes and wp-admin/includes, and still serves the rest"
+
 info "Checking the Action Scheduler runner..."
 ${COMPOSE} logs action-scheduler 2>/dev/null | grep -q "Action Scheduler runner started" || fail "action-scheduler runner loop did not start"
 AS_USER=$(${COMPOSE} exec -T action-scheduler whoami | tr -d '[:space:]')
